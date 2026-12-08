@@ -8,7 +8,7 @@ Enter the private root URL and bearer token for the API server of the same runni
 
 The server must advertise `responses_api: true`, `chat_completions: true`, bearer-required authentication, the fixed `POST /v1/responses` route, and no custom `security` object. No alternate gateway contract is supported. The integration inherits the configured Hermes capability surface; it is not a home-only sandbox, and voice is not user authentication.
 
-Keep the endpoint private and disable unnecessary browser CORS. HTTPS is preferred; private HTTP requires explicit acknowledgement. Do not place credentials in URLs.
+Keep the endpoint private and disable unnecessary browser CORS. HTTPS is preferred; private HTTP requires explicit acknowledgement. The base URL must be a bare origin: an IP address or DNS host name, with an optional port and no credentials, path, query, or fragment.
 
 ## Optional model alias
 

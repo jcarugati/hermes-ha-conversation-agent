@@ -7,6 +7,7 @@ import ipaddress
 import json
 import logging
 import math
+import re
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -28,6 +29,7 @@ PREFLIGHT_TIMEOUT: Final = 5.0
 MAX_MODEL_CHARS: Final = 512
 MAX_CONVERSATION_CHARS: Final = 512
 _HTTP_HOST_SUFFIXES: Final = (".local", ".home.arpa", ".ts.net")
+_HOSTNAME: Final = re.compile(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*")
 _HTTP_NETWORKS: Final = tuple(
     ipaddress.ip_network(network)
     for network in (
@@ -134,9 +136,14 @@ def _canonicalize_hostname(hostname: str) -> str:
     except ValueError:
         try:
             # IDNA maps ideographic and fullwidth dots to ".", which can leave a trailing one.
-            return candidate.encode("idna").decode("ascii").lower().rstrip(".")
+            ascii_host = candidate.encode("idna").decode("ascii").lower().rstrip(".")
         except UnicodeError:
             raise ValueError("base URL host is malformed") from None
+        # Check the result, not the input: IDNA's NFKC step can map a character such as
+        # "\N{DIAERESIS}" or "\N{SMALL PERCENT SIGN}" to a space, "%", or an extra dot.
+        if not _HOSTNAME.fullmatch(ascii_host):
+            raise ValueError("base URL host is malformed") from None
+        return ascii_host
 
 
 def _is_allowed_http_host(hostname: str) -> bool:

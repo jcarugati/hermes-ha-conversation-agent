@@ -263,8 +263,19 @@ _OTHER_HOSTS = st.one_of(
 )
 
 
-@given(st.text(), st.booleans())
-@example("https://example.test\N{IDEOGRAPHIC FULL STOP}", False)
+@given(
+    st.text()
+    | st.builds(
+        "{}://{}{}".format,
+        st.sampled_from(["https", "http", "HTTPS", "ftp", ""]),
+        st.text() | _HOSTS | _LOCAL_HOSTS,
+        st.text() | st.sampled_from(["", "/", ":8443"]),
+    ),
+    st.booleans(),
+)
+@example("https://a\N{DIAERESIS}", False)
+@example("https://a\N{SMALL PERCENT SIGN}", False)
+@example("http://a\N{ONE DOT LEADER}.local", True)
 def test_base_url_validation_fails_closed_on_arbitrary_text(url: str, allow_http: bool) -> None:
     try:
         normalized = normalize_base_url(url, allow_http)
@@ -292,8 +303,9 @@ def test_https_base_url_identity_ignores_case_trailing_dot_default_port_and_slas
     variants = [f"https://{host.upper()}{suffix}/"]
     if not host.startswith("["):
         variants.append(f"https://{host}.{suffix}")
+        variants.append(f"https://{host}\N{IDEOGRAPHIC FULL STOP}{suffix}")
     if port in {None, 443}:
-        variants.append(f"https://{host}:443")
+        variants.append(f"https://{host}" if port else f"https://{host}:443")
     assert [normalize_base_url(variant) for variant in variants] == [canonical] * len(variants)
     assert normalize_base_url(canonical) == canonical
     assert urlsplit(canonical).port == (None if port == 443 else port)

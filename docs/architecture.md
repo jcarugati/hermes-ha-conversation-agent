@@ -15,7 +15,7 @@ With **Prefer handling commands locally** enabled, the Assist pipeline tries Hom
 
 Home Assistant retains voice, Assist, and Home Assistant credentials. The integration never forwards HA cookies, contexts, device/user identifiers, service tokens, or inbound ChatLog. It uses Home Assistant's connector with a cookie-free session.
 
-The bridge accepts only the fixed health, capabilities, and Responses endpoints, disables redirects, validates bounded JSON, and emits only `{model, input, conversation, stream: false}`. It never exposes an HA service callback or tool schema.
+The base URL is normalized to one canonical origin (lowercase ASCII host name or compressed IP address, default port dropped), which is also the entry's unique ID; credentials, paths, queries, fragments, and malformed host names are rejected. The bridge accepts only the fixed health, capabilities, and Responses endpoints, disables redirects, validates bounded JSON, and emits only `{model, input, conversation, stream: false}`. It never exposes an HA service callback or tool schema.
 
 ## Direct capability contract
 
