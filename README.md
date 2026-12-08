@@ -72,7 +72,7 @@ uv run pytest -q
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy
-git diff --check
+git diff --check origin/main
 ```
 
 See [installation](docs/installation-and-usage.md), [architecture](docs/architecture.md), [contract verification](docs/hermes-responses-contract.md), and [security policy](SECURITY.md).

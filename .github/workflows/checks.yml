@@ -12,6 +12,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The PR merge commit plus its first parent, the base branch tip.
+          fetch-depth: 2
+      - name: Whitespace (git diff --check against the PR base)
+        run: git diff --check HEAD^1 HEAD
       - uses: astral-sh/setup-uv@v10.3.3
         with:
           python-version: "3.14"
