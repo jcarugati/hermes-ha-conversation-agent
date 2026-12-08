@@ -7,8 +7,19 @@ import pytest
 import pytest_socket
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
+from hypothesis import settings
 
 pytest_plugins = "pytest_homeassistant_custom_component"
+
+# Property tests run the same examples every run, so CI stays deterministic and a failure
+# reproduces without a database; no per-example deadline, so a slow runner cannot flake.
+settings.register_profile(
+    "deterministic",
+    derandomize=True,
+    database=None,
+    deadline=None,
+)
+settings.load_profile("deterministic")
 
 
 @pytest.fixture(autouse=True)

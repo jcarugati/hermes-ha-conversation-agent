@@ -12,6 +12,7 @@ import re
 import ssl
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import urlsplit
 
 import aiohttp
 import pytest
@@ -20,6 +21,9 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
+from hypothesis import given
+from hypothesis import strategies as st
+from hypothesis.provisional import domains
 from yarl import URL
 
 from custom_components.hermes_conversation.client import (
@@ -223,6 +227,69 @@ def test_http_opt_in_allows_only_explicit_local_private_hosts(url: str) -> None:
 def test_http_opt_in_rejects_public_or_unclassified_hosts(url: str) -> None:
     with pytest.raises(ValueError, match="local/private"):
         HermesClient(FakeSession([]), url, "secret", allow_insecure_http=True)  # type: ignore[arg-type]
+
+
+_HOSTS = st.one_of(
+    domains(),
+    st.ip_addresses(v=4).map(str),
+    st.ip_addresses(v=6).map(lambda address: f"[{address}]"),
+)
+
+
+@given(st.text(), st.booleans())
+def test_base_url_validation_fails_closed_on_arbitrary_text(url: str, allow_http: bool) -> None:
+    try:
+        normalized = normalize_base_url(url, allow_http)
+    except ValueError:
+        return
+    parsed = urlsplit(normalized)
+    assert parsed.scheme == "https" or (allow_http and parsed.scheme == "http")
+    assert parsed.hostname
+    assert (parsed.username, parsed.password, parsed.path, parsed.query, parsed.fragment) == (
+        None,
+        None,
+        "",
+        "",
+        "",
+    )
+    assert normalize_base_url(normalized, allow_http) == normalized
+
+
+@given(_HOSTS, st.none() | st.integers(1, 65_535))
+def test_https_base_url_identity_ignores_case_trailing_dot_default_port_and_slash(
+    host: str, port: int | None
+) -> None:
+    suffix = "" if port is None else f":{port}"
+    canonical = normalize_base_url(f"https://{host}{suffix}")
+    variants = [f"https://{host.upper()}{suffix}/"]
+    if not host.startswith("["):
+        variants.append(f"https://{host}.{suffix}")
+    if port in {None, 443}:
+        variants.append(f"https://{host}:443")
+    assert [normalize_base_url(variant) for variant in variants] == [canonical] * len(variants)
+    assert normalize_base_url(canonical) == canonical
+
+
+@given(
+    st.sampled_from(["http", "https"]),
+    st.sampled_from(["", "user@", "user:secret@"]),
+    _HOSTS,
+    st.sampled_from(["", "/", "/v1", "/%2e", "//", "?token=secret", "#fragment"]),
+    st.booleans(),
+)
+def test_base_url_rejects_credentials_paths_queries_and_unapproved_http(
+    scheme: str, userinfo: str, host: str, suffix: str, allow_http: bool
+) -> None:
+    url = f"{scheme}://{userinfo}{host}{suffix}"
+    public_ip = False
+    with contextlib.suppress(ValueError):
+        public_ip = ipaddress.ip_address(host.strip("[]")).is_global
+    http_refused = scheme == "http" and (not allow_http or public_ip)
+    if userinfo or suffix not in {"", "/"} or http_refused:
+        with pytest.raises(ValueError):
+            normalize_base_url(url, allow_http)
+    elif scheme == "https":
+        assert normalize_base_url(url, allow_http) == normalize_base_url(f"https://{host}")
 
 
 @pytest.mark.parametrize(

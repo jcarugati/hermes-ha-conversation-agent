@@ -19,6 +19,9 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import intent
+from hypothesis import assume, given
+from hypothesis import strategies as st
+from hypothesis.provisional import domains
 from pytest_homeassistant_custom_component.common import (  # type: ignore[import-untyped]
     MockConfigEntry,
 )
@@ -425,6 +428,38 @@ def test_speech_text_stays_linear_on_pathological_replies(text: str) -> None:
     started = time.perf_counter()
     _speech_text(text)
     assert time.perf_counter() - started < 0.1
+
+
+@given(st.text())
+def test_speech_text_is_one_clean_line_or_empty(text: str) -> None:
+    """Any reply becomes single-spaced speech on one line, or nothing when unspeakable."""
+    speech = _speech_text(text)
+    assert speech == " ".join(speech.split())
+    assert speech == "" or any(char.isalnum() for char in speech)
+
+
+@given(
+    st.lists(
+        st.tuples(
+            st.text(st.characters(categories=("L", "Nd")), min_size=1),
+            st.sampled_from([" ", "\n", "\t", " \n  "]),
+        ),
+        min_size=1,
+    )
+)
+def test_speech_text_keeps_every_word_of_plain_prose(words: list[tuple[str, str]]) -> None:
+    """Prose without markup loses no words; wrapped lines join with a space."""
+    text = "".join(word + separator for word, separator in words)
+    assert _speech_text(text) == " ".join(word for word, _ in words)
+
+
+@given(st.text(), st.sampled_from(["http", "https"]), domains(), st.text())
+def test_speech_text_never_speaks_a_url(before: str, scheme: str, host: str, after: str) -> None:
+    """URLs, and the query values they may carry, are never read aloud."""
+    marker = "tok3nMarkerValue"
+    assume(marker not in before + after)
+    speech = _speech_text(f"{before}{scheme}://{host}/path?token={marker}{after}")
+    assert marker not in speech
 
 
 async def test_speech_is_cleaned_while_chat_log_keeps_original_text(
