@@ -56,4 +56,3 @@ Voice instructions are owned by Hermes as well. The bridge never sends instructi
 ## Conversation continuity data flow
 
 On a first turn without a Home Assistant `conversation_id`, the entity generates an opaque ID and returns it in `ConversationResult`. The entity keeps an entry-local mapping from each HA conversation ID to a separate opaque Hermes conversation key. Follow-up turns with the same HA ID reuse that Hermes key; distinct HA IDs receive distinct keys, so their Hermes contexts cannot mix. The mapping is a 256-item least-recently-used cache: touching an ID refreshes it, and an evicted ID receives a new Hermes key if it returns. The HA ID and inbound ChatLog never cross the HTTP boundary. Unloading or reloading the entry discards the in-memory mapping rather than sharing conversation state with another entity or config entry.
-probe trailing whitespace   
