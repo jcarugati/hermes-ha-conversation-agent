@@ -36,6 +36,15 @@ Never substitute a restricted profile, HA-only allowlist, or alternate gateway c
 - Implement config-entry lifecycle fully: unique ID/duplicate prevention, setup, unload/reload, options, reauth/token rotation, and unavailable-server behavior.
 - Keep code small and dependency-light. Do not add STT, TTS, MQTT, a second automation system, or a webhook-first mode.
 
+## Enforce mechanically
+
+- Enforce a property with the earliest, cheapest rung that can: code shape (types that make illegal states unrepresentable, clear module boundaries), then static checks (`ruff`, strict `mypy`), then tests, then runtime checks. Prose rules are the last resort, for what no tool can decide.
+- Turn a recurring bug or review finding, or any validated reusable lesson, into the smallest durable prevention: a type, lint rule, or test that would have caught it, run in CI; else a concrete rule here. `AGENTS.md` is the one canonical source; links or copies must not drift. No incident narration, model versions (except owner model-routing rules), infrastructure details, or secrets.
+- Prefer integration and end-to-end tests (in-process HTTP fixtures and the Home Assistant test harness), plus property-based tests where the input space is wide, over many narrow unit tests.
+- Delete dead code, unused exports, and legacy APIs that a change touches or replaces, and note others as follow-ups, so agents cannot copy wrong patterns; do wide refactors with syntax-tree codemods, not find-and-replace.
+- Keep checks fast and deterministic, and run them in CI on every pull request: `pytest`, `ruff check`, `ruff format --check`, and `mypy` with the locked dependencies, never against a live Home Assistant or Hermes instance. Every check reported on the final head must pass before merge (skipped or neutral counts as passing); a failing or pending check blocks it, even where the host cannot enforce required checks.
+- Use formal methods, deterministic simulation, or record/replay only where the risk justifies the cost.
+
 ## Tests required before release
 
 Cover exact default-model and alias request construction; DTO field exclusion; direct capability positive and negative cases; redirects; TLS and malformed URLs; oversized/non-JSON responses; timeouts; cancellation; entry and conversation isolation; first-turn conversation ID creation and follow-up continuity; config flow; reload/unload; duplicate entries; no automatic retry; and prompt/HA-context exclusion.
