@@ -12,6 +12,7 @@ import re
 import ssl
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import urlsplit
 
 import aiohttp
 import pytest
@@ -20,6 +21,9 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
+from hypothesis import example, given
+from hypothesis import strategies as st
+from hypothesis.provisional import domains
 from yarl import URL
 
 from custom_components.hermes_conversation.client import (
@@ -223,6 +227,120 @@ def test_http_opt_in_allows_only_explicit_local_private_hosts(url: str) -> None:
 def test_http_opt_in_rejects_public_or_unclassified_hosts(url: str) -> None:
     with pytest.raises(ValueError, match="local/private"):
         HermesClient(FakeSession([]), url, "secret", allow_insecure_http=True)  # type: ignore[arg-type]
+
+
+def _url_host(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> str:
+    return f"[{address}]" if address.version == 6 else str(address)
+
+
+# The plaintext-HTTP allowlist, restated so an accidental change to it fails a test.
+_LOCAL_NETWORKS = tuple(
+    ipaddress.ip_network(network)
+    for network in (
+        "127.0.0.0/8",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "169.254.0.0/16",
+        "100.64.0.0/10",
+        "::1/128",
+        "fc00::/7",
+        "fe80::/10",
+    )
+)
+_LOCAL_SUFFIXES = (".local", ".home.arpa", ".ts.net")
+_HOSTS = st.one_of(domains(max_length=200), st.ip_addresses().map(_url_host))
+_LOCAL_HOSTS = st.one_of(
+    st.just("localhost"),
+    st.tuples(domains(max_length=200), st.sampled_from(_LOCAL_SUFFIXES)).map("".join),
+    *(st.ip_addresses(network=network).map(_url_host) for network in _LOCAL_NETWORKS),
+)
+_OTHER_HOSTS = st.one_of(
+    domains().filter(lambda host: not host.lower().endswith(_LOCAL_SUFFIXES)),
+    st.ip_addresses()
+    .filter(lambda address: not any(address in network for network in _LOCAL_NETWORKS))
+    .map(_url_host),
+)
+
+
+@given(
+    st.text()
+    | st.builds(
+        "{}://{}{}".format,
+        st.sampled_from(["https", "http", "HTTPS", "ftp", ""]),
+        st.text() | _HOSTS | _LOCAL_HOSTS,
+        st.text() | st.sampled_from(["", "/", ":8443"]),
+    ),
+    st.booleans(),
+)
+@example("https://a\N{DIAERESIS}", False)
+@example("https://a\N{SMALL PERCENT SIGN}", False)
+@example("http://a\N{ONE DOT LEADER}.local", True)
+def test_base_url_validation_fails_closed_on_arbitrary_text(url: str, allow_http: bool) -> None:
+    try:
+        normalized = normalize_base_url(url, allow_http)
+    except ValueError:
+        return
+    parsed = urlsplit(normalized)
+    assert parsed.scheme == "https" or (allow_http and parsed.scheme == "http")
+    assert parsed.hostname
+    assert (parsed.username, parsed.password, parsed.path, parsed.query, parsed.fragment) == (
+        None,
+        None,
+        "",
+        "",
+        "",
+    )
+    assert normalize_base_url(normalized, allow_http) == normalized
+
+
+@given(_HOSTS, st.none() | st.integers(1, 65_535))
+def test_https_base_url_identity_ignores_case_trailing_dot_default_port_and_slash(
+    host: str, port: int | None
+) -> None:
+    suffix = "" if port is None else f":{port}"
+    canonical = normalize_base_url(f"https://{host}{suffix}")
+    variants = [f"https://{host.upper()}{suffix}/"]
+    if not host.startswith("["):
+        variants.append(f"https://{host}.{suffix}")
+        variants.append(f"https://{host}\N{IDEOGRAPHIC FULL STOP}{suffix}")
+    if port in {None, 443}:
+        variants.append(f"https://{host}" if port else f"https://{host}:443")
+    assert [normalize_base_url(variant) for variant in variants] == [canonical] * len(variants)
+    assert normalize_base_url(canonical) == canonical
+    assert urlsplit(canonical).port == (None if port == 443 else port)
+
+
+@given(
+    st.tuples(st.just("https"), _HOSTS) | st.tuples(st.just("http"), _LOCAL_HOSTS),
+    st.sampled_from(["", "user@", "user:secret@"]),
+    st.sampled_from(["", "/", "/v1", "/%2e", "//", "?token=secret", "#fragment"]),
+)
+def test_base_url_rejects_credentials_paths_queries_and_fragments(
+    scheme_host: tuple[str, str], userinfo: str, suffix: str
+) -> None:
+    scheme, host = scheme_host
+    url = f"{scheme}://{userinfo}{host}{suffix}"
+    if userinfo or suffix not in {"", "/"}:
+        with pytest.raises(ValueError):
+            normalize_base_url(url, allow_insecure_http=True)
+    else:
+        assert normalize_base_url(url, allow_insecure_http=True) == normalize_base_url(
+            f"{scheme}://{host}", allow_insecure_http=True
+        )
+
+
+@given(_LOCAL_HOSTS)
+def test_http_to_local_or_private_host_requires_opt_in(host: str) -> None:
+    assert normalize_base_url(f"http://{host}", allow_insecure_http=True).startswith("http://")
+    with pytest.raises(ValueError, match="HTTPS"):
+        normalize_base_url(f"http://{host}")
+
+
+@given(_OTHER_HOSTS, st.booleans())
+def test_http_to_any_other_host_is_refused(host: str, allow_http: bool) -> None:
+    with pytest.raises(ValueError):
+        normalize_base_url(f"http://{host}", allow_http)
 
 
 @pytest.mark.parametrize(

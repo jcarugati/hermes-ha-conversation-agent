@@ -11,7 +11,7 @@ The Hermes instance governs its own tools and MCP servers. A voice utterance is 
 - Keep Hermes private: LAN, Tailnet, or a private reverse proxy; never public Internet.
 - Bearer authentication is sent only in the Authorization header; never in URLs or logs.
 - The only log output is one `DEBUG` line per turn, including turns rejected by local validation (zero network durations), with preflight/POST durations, the outcome class name, and the reply length. It never contains transcripts, reply text, tokens, URLs, or conversation keys.
-- HTTPS validates normally. Private HTTP requires explicit acknowledgement and a private-host allowlist.
+- HTTPS validates normally. Private HTTP requires explicit acknowledgement and a private-host allowlist. The base URL must be a bare origin: an IP address or DNS host name, with an optional port and no credentials, path, query, or fragment.
 - Redirects are disabled. The client uses an isolated cookie jar, so Home Assistant cookies never cross the boundary.
 - The only request body is `{model, input, conversation, stream: false}`. It contains no HA context, user/device identifiers, ChatLog history, credentials, tools, actions, instructions, or prompt overrides.
 - Home Assistant's `conversation_id` is retained locally and is never used as the wire value. Each entry maps it to a separate opaque Hermes key, reuses that key only for the same HA conversation, and assigns distinct keys to distinct IDs. A first turn without an HA ID receives a newly generated opaque ID in its result. The entry keeps a 256-item least-recently-used mapping; returning after eviction starts a fresh Hermes context and never reuses another conversation's key.

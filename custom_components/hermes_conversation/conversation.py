@@ -43,7 +43,7 @@ _EMPHASIS: Final = tuple(
 _LINE_MARKER: Final = re.compile(r"\s*(?:(#{1,6})|[*•]|[-+](?!\s+\d))\s+")
 _ORDERED_ITEM: Final = re.compile(r"\s*\d{1,9}[.)]\s")
 _LINK: Final = re.compile(r"!?\[([^\[\]]*)\]\([^()\s]*\)")
-_URL: Final = re.compile(r"<?https?://[^\s<>]*[^\s<>.,;:!?)]>?")
+_URL: Final = re.compile(r"<?https?://[^\s<>]*[^\s<>.,;:!?)]>?", re.IGNORECASE)
 
 
 def _speech_text(text: str) -> str:
