@@ -930,6 +930,8 @@ async def test_real_aiohttp_body_read_total_timeout_is_indeterminate(
     posts = 0
     marker = "post-dispatch-sensitive-value"
     private_url = f"http://127.0.0.1:{unused_tcp_port}"
+    # The body never arrives before the client gives up, however slow the runner.
+    release_body = asyncio.Event()
 
     async def capabilities_handler(request: web.Request) -> web.Response:
         return web.json_response(capabilities())
@@ -939,7 +941,7 @@ async def test_real_aiohttp_body_read_total_timeout_is_indeterminate(
         posts += 1
         response = web.StreamResponse(headers={"Content-Type": "application/json"})
         await response.prepare(request)
-        await asyncio.sleep(0.2)
+        await release_body.wait()
         return response
 
     app = web.Application()
@@ -956,9 +958,11 @@ async def test_real_aiohttp_body_read_total_timeout_is_indeterminate(
                 private_url,
                 marker,
                 allow_insecure_http=True,
-                connect_timeout=0.1,
-                total_timeout=0.05,
+                total_timeout=0.5,
             )
+            # The preflight GET shares the short total timeout; give it room so only the POST
+            # body read can time out.
+            client._preflight_timeout = aiohttp.ClientTimeout(total=10)
             with pytest.raises(HermesIndeterminateError, match="outcome may be unknown") as raised:
                 await client.async_respond(
                     model="fixture-model", utterance="status", conversation="c"
@@ -974,6 +978,7 @@ async def test_real_aiohttp_body_read_total_timeout_is_indeterminate(
                     assert private_url not in representation
             assert posts == 1
     finally:
+        release_body.set()
         await runner.cleanup()
 
 

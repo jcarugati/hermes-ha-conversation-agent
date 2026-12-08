@@ -1033,6 +1033,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-homeassistant-custom-component" },
     { name = "pytest-socket" },
+    { name = "pytest-timeout" },
     { name = "ruff" },
 ]
 
@@ -1047,6 +1048,7 @@ dev = [
     { name = "pytest", specifier = ">=9.0.2,<10" },
     { name = "pytest-homeassistant-custom-component", specifier = "==0.13.345" },
     { name = "pytest-socket", specifier = ">=0.8,<1" },
+    { name = "pytest-timeout", specifier = ">=2.4,<3" },
     { name = "ruff", specifier = "==0.12.12" },
 ]
 
