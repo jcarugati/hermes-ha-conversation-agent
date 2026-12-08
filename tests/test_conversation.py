@@ -19,7 +19,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import intent
-from hypothesis import assume, given
+from hypothesis import assume, example, given
 from hypothesis import strategies as st
 from hypothesis.provisional import domains
 from pytest_homeassistant_custom_component.common import (  # type: ignore[import-untyped]
@@ -453,7 +453,10 @@ def test_speech_text_keeps_every_word_of_plain_prose(words: list[tuple[str, str]
     assert _speech_text(text) == " ".join(word for word, _ in words)
 
 
-@given(st.text(), st.sampled_from(["http", "https"]), domains(), st.text())
+@given(
+    st.text(), st.sampled_from(["http", "https", "HTTP", "HTTPS", "Https"]), domains(), st.text()
+)
+@example("See ", "HTTPS", "example.test", "")
 def test_speech_text_never_speaks_a_url(before: str, scheme: str, host: str, after: str) -> None:
     """URLs, and the query values they may carry, are never read aloud."""
     marker = "tok3nMarkerValue"

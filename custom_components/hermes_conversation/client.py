@@ -133,7 +133,8 @@ def _canonicalize_hostname(hostname: str) -> str:
         return ipaddress.ip_address(candidate).compressed.lower()
     except ValueError:
         try:
-            return candidate.encode("idna").decode("ascii").lower()
+            # IDNA maps ideographic and fullwidth dots to ".", which can leave a trailing one.
+            return candidate.encode("idna").decode("ascii").lower().rstrip(".")
         except UnicodeError:
             raise ValueError("base URL host is malformed") from None
 
