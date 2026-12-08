@@ -256,7 +256,7 @@ _LOCAL_HOSTS = st.one_of(
     *(st.ip_addresses(network=network).map(_url_host) for network in _LOCAL_NETWORKS),
 )
 _OTHER_HOSTS = st.one_of(
-    domains().filter(lambda host: not host.endswith(_LOCAL_SUFFIXES)),
+    domains().filter(lambda host: not host.lower().endswith(_LOCAL_SUFFIXES)),
     st.ip_addresses()
     .filter(lambda address: not any(address in network for network in _LOCAL_NETWORKS))
     .map(_url_host),
